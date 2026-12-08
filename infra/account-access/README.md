@@ -7,11 +7,28 @@ with MFA. The roles can only create, change and delete resources tagged
 tag (all of the account owner's resources, default VPCs, default security groups) can be seen in
 listings but never changed.
 
-Organizations, IAM Identity Center, billing settings, the account plan and cost allocation tags
-are explicitly denied: they stay the account owner's decisions.
+Organizations, IAM Identity Center, Control Tower, billing settings, the account plan and cost
+allocation tags are explicitly denied: they stay the account owner's decisions. Creating,
+joining or enabling an organization, Identity Center or Control Tower is an explicit Deny on
+the user AND both roles. The read-only role keeps `organizations:DescribeOrganization`, so it
+can check that the account is NOT in an organization.
 
 All six documents pass IAM Access Analyzer `validate-policy` with no errors, warnings or
-suggestions (checked 2026-12-09, `ACCOUNT_ID` replaced by a dummy ID).
+suggestions, and the IAM policy simulator confirms the denies above (checked 2026-12-09,
+`ACCOUNT_ID` replaced by a dummy ID).
+
+## ⚠ Never in this account (account owner)
+
+- Never create or enable **AWS Organizations**, and never **accept an invitation** to join an
+  organization (console: Organizations → Invitations, or an AWS email), whoever it seems to
+  come from. Nothing in this setup needs one.
+- Never enable **IAM Identity Center** (its console set-up creates an organization) or set up
+  **AWS Control Tower** (a landing zone).
+
+Any of these automatically switches a Free-plan account to the Paid plan, and the remaining Free
+Tier credits are forfeited (confirmed by AWS Support for another account). It can't be undone.
+The operator's access can't do any of this; the account owner's own logins (root, own admins)
+can, because IAM policies here don't restrict them.
 
 ## Files
 

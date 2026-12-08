@@ -218,6 +218,7 @@
         "sso:*",
         "sso-directory:*",
         "identitystore:*",
+        "controltower:*",
         "account:*",
         "freetier:UpgradeAccountPlan",
         "ce:UpdateCostAllocationTagsStatus",

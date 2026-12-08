@@ -43,6 +43,40 @@
       ]
     },
     {
+      "Sid": "NeverCreateOrJoinAnOrganizationOrIdentityCenter",
+      "Effect": "Deny",
+      "Action": [
+        "organizations:Create*",
+        "organizations:Accept*",
+        "organizations:Invite*",
+        "organizations:Enable*",
+        "organizations:Disable*",
+        "organizations:Leave*",
+        "organizations:Update*",
+        "organizations:Delete*",
+        "organizations:Attach*",
+        "organizations:Detach*",
+        "organizations:Move*",
+        "organizations:Register*",
+        "organizations:Deregister*",
+        "organizations:Remove*",
+        "organizations:Put*",
+        "organizations:Close*",
+        "sso:*",
+        "sso-directory:*",
+        "identitystore:*",
+        "controltower:*",
+        "freetier:UpgradeAccountPlan",
+        "account:Put*",
+        "account:Delete*",
+        "account:Enable*",
+        "account:Disable*",
+        "account:Accept*",
+        "account:Start*"
+      ],
+      "Resource": "*"
+    },
+    {
       "Sid": "NothingElseWithoutMfa",
       "Effect": "Deny",
       "NotAction": [
