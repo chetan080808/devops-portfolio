@@ -1,0 +1,64 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ViewAccountPasswordRulesAndMfaDevices",
+      "Effect": "Allow",
+      "Action": ["iam:GetAccountPasswordPolicy", "iam:ListVirtualMFADevices"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "ManageOwnPasswordAndAccessKeys",
+      "Effect": "Allow",
+      "Action": [
+        "iam:ChangePassword",
+        "iam:GetUser",
+        "iam:CreateAccessKey",
+        "iam:DeleteAccessKey",
+        "iam:ListAccessKeys",
+        "iam:UpdateAccessKey",
+        "iam:GetAccessKeyLastUsed"
+      ],
+      "Resource": "arn:aws:iam::ACCOUNT_ID:user/${aws:username}"
+    },
+    {
+      "Sid": "ManageOwnMfaDevice",
+      "Effect": "Allow",
+      "Action": ["iam:CreateVirtualMFADevice", "iam:DeleteVirtualMFADevice"],
+      "Resource": "arn:aws:iam::ACCOUNT_ID:mfa/*"
+    },
+    {
+      "Sid": "EnableOwnMfa",
+      "Effect": "Allow",
+      "Action": ["iam:EnableMFADevice", "iam:DeactivateMFADevice", "iam:ListMFADevices", "iam:ResyncMFADevice"],
+      "Resource": "arn:aws:iam::ACCOUNT_ID:user/${aws:username}"
+    },
+    {
+      "Sid": "SwitchIntoThePortfolioRolesOnly",
+      "Effect": "Allow",
+      "Action": "sts:AssumeRole",
+      "Resource": [
+        "arn:aws:iam::ACCOUNT_ID:role/portfolio-admin",
+        "arn:aws:iam::ACCOUNT_ID:role/portfolio-readonly"
+      ]
+    },
+    {
+      "Sid": "NothingElseWithoutMfa",
+      "Effect": "Deny",
+      "NotAction": [
+        "iam:CreateVirtualMFADevice",
+        "iam:EnableMFADevice",
+        "iam:GetUser",
+        "iam:ListMFADevices",
+        "iam:ListVirtualMFADevices",
+        "iam:ResyncMFADevice",
+        "iam:ChangePassword",
+        "iam:GetAccountPasswordPolicy",
+        "sts:GetSessionToken",
+        "sts:AssumeRole"
+      ],
+      "Resource": "*",
+      "Condition": { "BoolIfExists": { "aws:MultiFactorAuthPresent": "false" } }
+    }
+  ]
+}

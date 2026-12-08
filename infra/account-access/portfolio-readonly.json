@@ -1,0 +1,93 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AccountFacts",
+      "Effect": "Allow",
+      "Action": [
+        "organizations:DescribeOrganization",
+        "freetier:GetAccountPlanState",
+        "servicequotas:GetServiceQuota",
+        "iam:ListOpenIDConnectProviders",
+        "iam:ListAccountAliases"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "Ec2AndSsmMetadataInTheRegion",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:Describe*",
+        "ec2:GetEbsEncryptionByDefault",
+        "ec2:GetEbsDefaultKmsKeyId",
+        "ssm:DescribeInstanceInformation",
+        "ssm:ListCommandInvocations",
+        "ssm:GetCommandInvocation"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "ap-south-1"
+        }
+      }
+    },
+    {
+      "Sid": "NoUserDataOrAttributesOfOtherInstances",
+      "Effect": "Deny",
+      "Action": "ec2:DescribeInstanceAttribute",
+      "Resource": "arn:aws:ec2:*:*:instance/*",
+      "Condition": {
+        "StringNotEquals": {
+          "aws:ResourceTag/Project": "devops-portfolio"
+        }
+      }
+    },
+    {
+      "Sid": "PortfolioIamOnly",
+      "Effect": "Allow",
+      "Action": [
+        "iam:GetRole",
+        "iam:GetRolePolicy",
+        "iam:ListRolePolicies",
+        "iam:ListAttachedRolePolicies",
+        "iam:GetInstanceProfile",
+        "iam:GetOpenIDConnectProvider"
+      ],
+      "Resource": [
+        "arn:aws:iam::ACCOUNT_ID:role/devops-portfolio-*",
+        "arn:aws:iam::ACCOUNT_ID:instance-profile/devops-portfolio-*",
+        "arn:aws:iam::ACCOUNT_ID:oidc-provider/token.actions.githubusercontent.com"
+      ]
+    },
+    {
+      "Sid": "WhichPermissionsTheAdminRoleReallyUses",
+      "Effect": "Allow",
+      "Action": [
+        "iam:GenerateServiceLastAccessedDetails"
+      ],
+      "Resource": "arn:aws:iam::ACCOUNT_ID:role/portfolio-admin"
+    },
+    {
+      "Sid": "ReadLastAccessedReport",
+      "Effect": "Allow",
+      "Action": [
+        "iam:GetServiceLastAccessedDetails"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "PortfolioBudgetsAndState",
+      "Effect": "Allow",
+      "Action": [
+        "budgets:ViewBudget",
+        "s3:ListBucket",
+        "s3:GetObject"
+      ],
+      "Resource": [
+        "arn:aws:budgets::ACCOUNT_ID:budget/devops-portfolio-*",
+        "arn:aws:s3:::devops-portfolio-tfstate-ACCOUNT_ID",
+        "arn:aws:s3:::devops-portfolio-tfstate-ACCOUNT_ID/*"
+      ]
+    }
+  ]
+}
