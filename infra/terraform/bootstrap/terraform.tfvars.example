@@ -1,2 +1,3 @@
 # Copy to terraform.tfvars (gitignored) and fill in.
+account_id   = "123456789012" # the shared account; the provider refuses any other
 budget_email = "you@example.com"

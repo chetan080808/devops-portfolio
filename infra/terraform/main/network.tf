@@ -40,9 +40,7 @@ resource "aws_route_table_association" "public" {
   route_table_id = aws_route_table.public.id
 }
 
-# The VPC's default security group allows all traffic between its members. Adopting it with no
-# rules strips them, so nothing can accidentally use it.
-resource "aws_default_security_group" "default" {
-  vpc_id = aws_vpc.main.id
-  tags   = { Name = "${var.project}-default-unused" }
-}
+# No aws_default_security_group: adopting the VPC's default group would modify a resource AWS
+# created (untagged, so the account's policies forbid it). It keeps AWS's defaults (members may
+# talk to each other, all egress) and nothing is ever attached to it: the node uses only
+# aws_security_group.web through its own network interface (ec2.tf).

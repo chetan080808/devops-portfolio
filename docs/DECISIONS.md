@@ -814,3 +814,64 @@ Updated after every checkpoint.
   The desktop gain is Lighthouse seeing a still boot screen during its window, not a faster
   site: the real cost is the longer desktop boot on cold first visits (+~2.4 s). Mobile loads the
   same way as before; the small drop is within run-to-run noise or the intro now rendering.
+
+### D-54 Moving to a shared AWS account on Graviton: tag-scoped access, never Organizations
+
+- **Context:** the original account has no credits left; the site costs ~$21.83/month there
+  (t3.small, 20 GB gp3, public IPv4). The site moves into another person's AWS account, which may
+  hold their own resources, and at the same time onto Graviton: t4g.small (2 vCPU / 2 GiB, same
+  size) brings the node set to ~$13.65/month (Price List API, ap-south-1, on-demand, pre-tax).
+  The CI already builds a multi-arch image (amd64 + arm64), so the same tag runs on both.
+  Hard requirement from the owner: the account must never be part of an AWS Organization.
+  Creating or joining one (or Identity Center / Control Tower, which create one) switches a
+  Free-plan account to the Paid plan and forfeits its remaining credits; AWS Support confirmed
+  that this is how the original account lost its credits.
+- **Options:** (1) an admin user in the shared account: simple, but one wrong apply could change
+  the owner's resources; (2) a separate member account in an Organization: ruled out by the
+  requirement above; (3) a tag-scoped IAM user + roles, enforced by IAM rather than by
+  discipline; (4) stay on the old account (~$8/month more, no credits).
+- **Choice:** (3), files in `infra/account-access/` (the account owner creates them once):
+  - A user that can only manage its own credentials and assume two roles with MFA (< 1 h old).
+  - `portfolio-admin`: EC2 creates only with `Project=devops-portfolio` in the request
+    (tag-on-create), creates inside a VPC/subnet only if the parent is tagged, changes and
+    deletes only on tagged resources, tags only during a create, the Project tag can't be
+    removed; IAM only for `devops-portfolio-*` roles that carry a permissions boundary (the
+    boundary caps every role it creates at the SSM agent + the deploy document); SSM, S3 and
+    budgets scoped by name. Explicit Deny: Organizations, Identity Center, Control Tower,
+    account settings, billing / plan changes, creating users or policies.
+  - `portfolio-readonly` and the user also explicitly deny creating or joining an Organization,
+    Identity Center and Control Tower, but only the write/join actions: an explicit
+    `organizations:*` deny would override the read-only role's own `DescribeOrganization` check.
+  - Terraform (branch `graviton-migration`): `allowed_account_ids`, an `account_id` validation
+    that refuses retired accounts (SHA-256 list, the old ID stays out of the repo), no
+    `aws_default_security_group` (it modifies an AWS-created, untagged resource), a tagged ENI
+    the instance launches on and the EIP attaches to (the implicit one is untagged), root volume
+    via `volume_tags` (tag-on-create inside RunInstances; `root_block_device.tags` may tag after
+    creation, which the policy refuses), inline SSM-agent policy instead of
+    AmazonSSMManagedInstanceCore (that allows `ssm:GetParameter` on every parameter in the
+    account), optional GitHub OIDC provider (an existing one is only read), budget $20 filtered
+    to `user:Project$devops-portfolio` with credits excluded.
+  - Two scripts around every plan: `tf-preflight.mjs` (credentials, `account_id` and every state
+    bucket must name the same non-retired account) and `tf-guard.mjs` on the plan JSON (account
+    pin, not a retired account, no imports, no `aws_default_*`, Project tag before and after
+    every change, reviewed list of untaggable types, `--creates-only` for the first apply).
+    New-account work happens in a separate clone; the original folder keeps the old backend.
+- **Verified:** IAM Access Analyzer 0 findings on all six documents (and it does flag a fake
+  action); IAM policy simulator: create/join/enable actions explicitDeny for the user and both
+  roles, `DescribeOrganization` still allowed on read-only; every EC2 action of the first apply
+  cross-checked against the resource types in AWS's service reference (e.g.
+  `RevokeSecurityGroupEgress`, used when the provider drops the default egress rule, is checked
+  against the security group only, which is tagged); plans of both stacks (20 + 8 creates) pass
+  the guard, and planted violations (import, default SG, untagged ENI/volume, managed-policy
+  attachment, delete of an untagged resource, missing pin, retired account) all fail it; the
+  preflight refuses the original folder (old backend.hcl, old initialised backend, old
+  credentials) and a mismatched account.
+- **Trade-offs:** the operator role can still list EC2 metadata, SSM command results and OIDC
+  providers in the region (AWS can't scope Describe/List); the VPC's default security group
+  keeps AWS's defaults (nothing is attached to it); the node can no longer read SSM parameters
+  or run Patch Manager (neither is used); the budget reads $0 until the owner activates the
+  `Project` cost allocation tag (24-48 h).
+- **Before the move:** the certificate renews on the old node (2026-12-12). A staging
+  certificate for both names proved the HTTP-01 route works behind the HTTP->HTTPS and
+  www->apex redirects (token URLs answered 200 from outside, no redirect, Ready in ~33 s); the
+  secrets backup is taken only after that renewal (the key rotates on renewal).

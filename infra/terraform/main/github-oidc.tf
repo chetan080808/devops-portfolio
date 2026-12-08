@@ -2,10 +2,26 @@
 # token; AWS STS checks it against this provider and, if the claims match the trust policy,
 # returns 1-hour credentials for the deploy role. Nothing long-lived is kept in GitHub.
 
+# An account has at most one provider per URL. If the account owner already has GitHub's, it is
+# only read (create_github_oidc_provider = false), never changed: our trust policy below decides
+# who may assume our role, whatever else trusts that provider.
 resource "aws_iam_openid_connect_provider" "github" {
+  count = var.create_github_oidc_provider ? 1 : 0
+
   url            = "https://token.actions.githubusercontent.com"
   client_id_list = ["sts.amazonaws.com"]
   # No thumbprint: AWS validates GitHub's OIDC endpoint against its own trusted CA store.
+}
+
+data "aws_iam_openid_connect_provider" "github" {
+  count = var.create_github_oidc_provider ? 0 : 1
+  url   = "https://token.actions.githubusercontent.com"
+}
+
+locals {
+  github_oidc_provider_arn = (var.create_github_oidc_provider
+    ? aws_iam_openid_connect_provider.github[0].arn
+  : data.aws_iam_openid_connect_provider.github[0].arn)
 }
 
 data "aws_iam_policy_document" "github_deploy_trust" {
@@ -14,7 +30,7 @@ data "aws_iam_policy_document" "github_deploy_trust" {
 
     principals {
       type        = "Federated"
-      identifiers = [aws_iam_openid_connect_provider.github.arn]
+      identifiers = [local.github_oidc_provider_arn]
     }
 
     condition {
@@ -44,6 +60,7 @@ resource "aws_iam_role" "github_deploy" {
   description          = "GitHub Actions (environment: production) deploys the site to the k3s node via SSM"
   assume_role_policy   = data.aws_iam_policy_document.github_deploy_trust.json
   max_session_duration = 3600
+  permissions_boundary = local.permissions_boundary
 }
 
 # Exactly what scripts/deploy-ssm.sh calls, nothing else: find the node, send it the deploy

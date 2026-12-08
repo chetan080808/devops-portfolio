@@ -3,6 +3,22 @@ variable "aws_region" {
   default = "ap-south-1"
 }
 
+variable "account_id" {
+  description = "The only AWS account this stack may run in (set in terraform.tfvars, not committed)."
+  type        = string
+  validation {
+    condition     = can(regex("^[0-9]{12}$", var.account_id))
+    error_message = "account_id must be the 12-digit AWS account ID."
+  }
+  # Retired accounts (SHA-256 of the ID, kept out of the public repo): this configuration must
+  # never plan against the old account's state (it would replace the running node).
+  # Same list in scripts/tf-preflight.mjs and scripts/tf-guard.mjs.
+  validation {
+    condition     = !contains(["65eb4f94756270308cefb56278086f6e679281310db6e3c188ce8ca7da4396f3"], sha256(var.account_id))
+    error_message = "account_id is a retired account: work on the new account in a separate clone."
+  }
+}
+
 variable "project" {
   description = "Name prefix and Project tag."
   type        = string
@@ -68,6 +84,18 @@ variable "github_repo_id" {
   description = "Immutable numeric ID of the repository (api.github.com/repos/<owner>/<repo>)."
   type        = number
   default     = 1408806533
+}
+
+variable "permissions_boundary_name" {
+  description = "Name of the account owner's boundary policy that every role here must carry."
+  type        = string
+  default     = "portfolio-workload-boundary"
+}
+
+variable "create_github_oidc_provider" {
+  description = "false if the account already has GitHub's OIDC provider (it is then only read)."
+  type        = bool
+  default     = true
 }
 
 variable "github_environment" {

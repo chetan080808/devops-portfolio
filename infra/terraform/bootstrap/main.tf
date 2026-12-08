@@ -1,5 +1,6 @@
 # One-time foundation for the main stack: a private, versioned S3 bucket for Terraform state
-# (locking via S3 conditional writes, no DynamoDB table) and an account-wide cost budget.
+# (locking via S3 conditional writes, no DynamoDB table) and a cost budget for the portfolio's
+# own resources.
 
 data "aws_caller_identity" "current" {}
 
@@ -104,10 +105,20 @@ resource "aws_budgets_budget" "monthly" {
   limit_unit   = "USD"
   time_unit    = "MONTHLY"
 
-  # Pre-tax usage: GST on an AISPL invoice would otherwise push steady state (~$21.8) past
-  # the early-warning line every month.
+  # The account is shared: count only resources tagged Project=devops-portfolio. Needs the
+  # account owner to activate `Project` as a cost allocation tag; until then (24-48 h after the
+  # first tagged resource) the budget sees $0.
+  cost_filter {
+    name   = "TagKeyValue"
+    values = [format("user:Project$%s", var.project)] # user:Project$devops-portfolio
+  }
+
   cost_types {
+    # Pre-tax usage: GST on an AISPL invoice would otherwise push steady state past the
+    # early-warning line every month.
     include_tax = false
+    # Real usage even while credits pay for it (the account's credits aren't the portfolio's).
+    include_credit = false
   }
 
   # Early warning: 90% of the limit actually spent.

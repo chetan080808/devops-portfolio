@@ -15,13 +15,25 @@ data "aws_ssm_parameter" "al2023" {
   name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-${local.node_arch}"
 }
 
+# The node's network interface as its own, tagged resource: the one EC2 creates implicitly at
+# launch is untagged, and the account's policies only let Terraform launch into, attach and
+# associate tagged resources. The Elastic IP is associated with this interface.
+resource "aws_network_interface" "node" {
+  subnet_id       = aws_subnet.public.id
+  security_groups = [aws_security_group.web.id]
+
+  tags = { Name = "${var.project}-k3s" }
+}
+
 resource "aws_instance" "node" {
-  ami                    = data.aws_ssm_parameter.al2023.value
-  instance_type          = var.instance_type
-  subnet_id              = aws_subnet.public.id
-  vpc_security_group_ids = [aws_security_group.web.id]
-  iam_instance_profile   = aws_iam_instance_profile.node.name
-  monitoring             = false # basic 5-minute metrics are free
+  ami                  = data.aws_ssm_parameter.al2023.value
+  instance_type        = var.instance_type
+  iam_instance_profile = aws_iam_instance_profile.node.name
+  monitoring           = false # basic 5-minute metrics are free
+
+  primary_network_interface {
+    network_interface_id = aws_network_interface.node.id
+  }
 
   # Burstable CPU stays within the instance price: "unlimited" (the t3 default) bills extra
   # credits when the CPU runs hot for long.
@@ -44,6 +56,10 @@ resource "aws_instance" "node" {
     delete_on_termination = true
   }
 
+  # Tags the root volume inside RunInstances itself (tag-on-create): the policies refuse to
+  # create an untagged volume and to tag one afterwards. default_tags don't reach volume_tags.
+  volume_tags = merge(local.common_tags, { Name = "${var.project}-k3s-root" })
+
   user_data = templatefile("${path.module}/user-data.sh.tftpl", {
     k3s_version = var.k3s_version
     pod_cidr    = var.pod_cidr
@@ -61,8 +77,8 @@ resource "aws_instance" "node" {
 
 # Stable public address for DNS; survives stop/start.
 resource "aws_eip" "node" {
-  domain   = "vpc"
-  instance = aws_instance.node.id
+  domain            = "vpc"
+  network_interface = aws_network_interface.node.id
 
   tags = { Name = var.project }
 
